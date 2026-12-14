@@ -1,0 +1,14 @@
+services:
+  bridge:
+    build: .
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      MQTT_HOST: ${MQTT_HOST:-localhost}
+      MQTT_PORT: ${MQTT_PORT:-}
+      MQTT_TLS: ${MQTT_TLS:-false}
+      MQTT_CA_FILE: ${MQTT_CA_FILE:-}
+      MQTT_DEVICE: ${MQTT_DEVICE:-}
+      MQTT_PROTOCOL: ${MQTT_PROTOCOL:-3.1.1}
+      MQTT_USER: ${MQTT_USER:-thermostat}
+      MQTT_PASS: ${MQTT_PASS:?Set MQTT_PASS in your environment or .env file}
