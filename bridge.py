@@ -50,6 +50,18 @@ def publish_gauges(client):
             pub_ui(client, payload)
 
 
+def publish_target(client):
+    if "target" in latest_readings and time.monotonic() - last_drag_ts >= 1.5:
+        pub_ui(client, {"id": "target", "type": "SLIDER", "value": latest_readings["target"]})
+
+
+def refresh_target(client, stop):
+    while not stop.wait(60):
+        if client.is_connected():
+            with timer_lock:
+                publish_target(client)
+
+
 def send_setpoint(client, raw_value):
     global pending_timer, last_drag_ts
     setpoint = round(float(raw_value) * 2) / 2
@@ -109,9 +121,9 @@ def on_message(client, userdata, msg):
             state = "ON" if text.lower() == "online" else "OFF"
             pub_ui(client, {"id": "avail", "type": "LED", "state": state})
         elif topic == f"{DEV}/target":
-            if time.monotonic() - last_drag_ts < 1.5:
-                return
-            pub_ui(client, {"id": "target", "type": "SLIDER", "value": float(text)})
+            with timer_lock:
+                latest_readings["target"] = float(text)
+                publish_target(client)
         elif topic == DROIDPAD_OUT:
             data = json.loads(text)
             if not isinstance(data, dict):
@@ -148,9 +160,14 @@ def main():
         BROKER_USER, MQTT_CLIENT_ID,
     )
     client.connect(BROKER_HOST, BROKER_PORT, 60)
+    stop_refresh = threading.Event()
+    refresh_thread = threading.Thread(target=refresh_target, args=(client, stop_refresh))
+    refresh_thread.start()
     try:
         client.loop_forever()
     finally:
+        stop_refresh.set()
+        refresh_thread.join()
         with timer_lock:
             if pending_timer:
                 pending_timer.cancel()
